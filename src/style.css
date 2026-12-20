@@ -1,0 +1,98 @@
+@import 'tailwindcss';
+
+/*
+ * 介面原則：市場現場用手機操作，手可能是濕的、光線可能很亮。
+ * 按鈕大、字大、對比高，一個畫面只做一件事。
+ */
+@theme {
+  --font-sans: system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+
+  --color-ink: #13212b;
+  --color-muted: #5b6b76;
+  --color-line: #d9e1e5;
+  --color-paper: #f5f3ee;
+  --color-card: #ffffff;
+
+  --color-sea-50: #ecf6f7;
+  --color-sea-100: #cfe8eb;
+  --color-sea-500: #1d7f8c;
+  --color-sea-600: #146b77;
+  --color-sea-700: #0f5560;
+
+  --color-warn-50: #fff6e0;
+  --color-warn-200: #f6d98a;
+  --color-warn-700: #8a5a00;
+
+  --color-danger-50: #fdeeee;
+  --color-danger-600: #c0392b;
+
+  --color-ok-50: #e9f6ee;
+  --color-ok-600: #23804b;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-sea-500);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-card;
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-line bg-card px-4 py-3 text-ink placeholder:text-muted/70;
+    @apply focus:border-sea-500 focus:outline-none focus:ring-3 focus:ring-sea-100;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-muted;
+  }
+
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-semibold transition;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* 搭配 .btn 使用，例如 class="btn btn-primary" */
+  .btn-primary {
+    @apply bg-sea-600 text-white hover:bg-sea-700 active:bg-sea-700;
+  }
+
+  .btn-ghost {
+    @apply border border-line bg-card text-ink hover:bg-sea-50;
+  }
+
+  .btn-danger {
+    @apply border border-danger-600/30 bg-card text-danger-600 hover:bg-danger-50;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm;
+  }
+}

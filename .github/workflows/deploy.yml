@@ -1,0 +1,51 @@
+# push 到 main 時自動測試、打包並部署到 GitHub Pages
+# 首次使用前，需在 repo 的 Settings → Pages 將 Source 設為「GitHub Actions」
+#
+# 網站路徑：預設為 /<repo 名稱>/（例如 https://rag1995.github.io/quick-order-memo/）
+# 若改用自訂網域（例如 qom.ragdust.dev），到 Settings → Secrets and variables → Actions → Variables
+# 新增 VITE_BASE，值設為 /
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # 也可以在 GitHub 的 Actions 頁面手動觸發
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同時有多次部署時，只保留最新的一次
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test # 測試沒過就不部署
+      - run: npm run build
+        env:
+          VITE_BASE: ${{ vars.VITE_BASE || format('/{0}/', github.event.repository.name) }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
