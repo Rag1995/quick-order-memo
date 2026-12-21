@@ -90,3 +90,76 @@ describe('每日統計', () => {
     expect(service.dailyStats(A, '2026-12-21').unmatchedCount).toBe(0)
   })
 })
+
+describe('庫存', () => {
+  const DATE = '2026-12-21'
+  const line = (productId: string) => service.inventory(A, DATE).find((l) => l.productId === productId)!
+
+  it('現有庫存扣掉當天待出貨的需求，不夠的排最前面', () => {
+    const lines = service.inventory(A, DATE)
+    const bass = line('p01') // 鱸魚：進貨 15，示範訂單共要 10 尾
+    expect(bass).toMatchObject({ stock: 15, pending: 10, remaining: 5 })
+    expect(lines[0]!.remaining).toBeLessThan(0)
+  })
+
+  it('以金額計的商品不追蹤，排在最後', () => {
+    const lines = service.inventory(A, DATE)
+    expect(lines.at(-1)!.tracked).toBe(false)
+    expectError(() => service.changeStock(A, 'p09', { type: 'in', qty: 5 }), 400) // 蛤蜊（元）
+  })
+
+  it('進貨增加庫存，並留下異動紀錄', () => {
+    service.changeStock(A, 'p01', { type: 'in', qty: 5, note: '第二批' })
+    expect(line('p01').stock).toBe(20)
+    expect(service.listMovements(A, 'p01')[0]).toMatchObject({ type: 'in', qty: 5, balance: 20, note: '第二批' })
+  })
+
+  it('盤點直接修正成實際數量，紀錄差額', () => {
+    service.changeStock(A, 'p01', { type: 'adjust', qty: 12 })
+    expect(line('p01').stock).toBe(12)
+    expect(service.listMovements(A, 'p01')[0]).toMatchObject({ type: 'adjust', qty: -3, balance: 12 })
+  })
+
+  it('進貨數量不合理會被拒絕', () => {
+    expectError(() => service.changeStock(A, 'p01', { type: 'in', qty: 0 }), 400)
+    expectError(() => service.changeStock(A, 'p01', { type: 'in', qty: -1 }), 400)
+    expectError(() => service.changeStock(A, 'p01', { type: 'adjust', qty: Number.NaN }), 400)
+  })
+
+  it('不能直接用 PATCH 修改庫存，必須透過異動', () => {
+    service.updateProduct(A, 'p01', { stock: 999 } as never)
+    expect(line('p01').stock).toBe(15)
+  })
+
+  it('出貨扣庫存、取消出貨加回，單位不同的不扣', () => {
+    // o004 林小姐：卷2 鱸魚1 蛤100（蛤蜊以金額計，不扣）
+    service.updateOrder(A, 'o004', { status: 'done' })
+    expect(line('p01')).toMatchObject({ stock: 14, pending: 9 })
+    expect(line('p10').stock).toBe(1) // 中卷 3 − 2
+    service.updateOrder(A, 'o004', { status: 'pending' })
+    expect(line('p01').stock).toBe(15)
+    expect(
+      service
+        .listMovements(A, 'p01')
+        .slice(0, 2)
+        .map((m) => m.type),
+    ).toEqual(['return', 'out'])
+  })
+
+  it('已出貨的訂單不能改品項；刪除時把庫存加回', () => {
+    service.updateOrder(A, 'o004', { status: 'done' })
+    expectError(() => service.updateOrder(A, 'o004', { items: [] }), 409)
+    service.deleteOrder(A, 'o004')
+    expect(line('p01').stock).toBe(15)
+  })
+
+  it('不能查看或修改別攤的庫存', () => {
+    resetDb(createSeedDb(DATE))
+    const otherProductId = 'p-b'
+    const db = createSeedDb(DATE)
+    db['stall-b']!.products.push({ id: otherProductId, name: 'B 攤商品', defaultUnit: '尾', aliases: [], stock: 3 })
+    resetDb(db)
+    expectError(() => service.changeStock(A, otherProductId, { type: 'in', qty: 1 }), 403)
+    expectError(() => service.listMovements(A, otherProductId), 403)
+  })
+})

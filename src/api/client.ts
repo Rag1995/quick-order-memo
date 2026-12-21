@@ -1,4 +1,4 @@
-import type { Customer, Order, OrderInput, Product, StatLine } from '@/types'
+import type { Customer, InventoryLine, Order, OrderInput, Product, StatLine, StockMovement } from '@/types'
 
 export class ApiError extends Error {
   status: number
@@ -44,6 +44,12 @@ export const api = {
     create: (input: Pick<Product, 'name' | 'defaultUnit'>) => request<Product>('/products', json('POST', input)),
     update: (id: string, input: Partial<Product>) => request<Product>(`/products/${id}`, json('PATCH', input)),
     addAlias: (id: string, alias: string) => request<Product>(`/products/${id}/aliases`, json('POST', { alias })),
+  },
+  stock: {
+    inventory: (date: string) => request<InventoryLine[]>(`/inventory?date=${encodeURIComponent(date)}`),
+    change: (productId: string, input: { type: 'in' | 'adjust'; qty: number; note?: string }) =>
+      request<{ product: Product; movement: StockMovement }>(`/products/${productId}/stock`, json('POST', input)),
+    movements: (productId: string) => request<StockMovement[]>(`/products/${productId}/movements`),
   },
   customers: {
     list: () => request<Customer[]>('/customers'),

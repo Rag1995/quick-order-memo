@@ -1,7 +1,7 @@
-import type { Customer, Order, Product } from '@/types'
+import type { Customer, Order, Product, StockMovement } from '@/types'
 import { today } from '@/utils/stats'
 
-import { seedCustomers, seedOrders, seedProducts } from './seed'
+import { seedCustomers, seedMovements, seedOrders, seedProducts } from './seed'
 
 /**
  * 模擬後端資料庫。
@@ -12,6 +12,7 @@ export interface StallData {
   products: Product[]
   customers: Customer[]
   orders: Order[]
+  movements: StockMovement[]
   seq: number
 }
 
@@ -27,6 +28,7 @@ export const createSeedDb = (date = today()): Db => {
       products: productsA,
       customers: seedCustomers(),
       orders: seedOrders(date, productsA),
+      movements: seedMovements(date, productsA),
       seq: 1000,
     },
     // 另一個攤位的資料，用來示範「不能讀取別人的資料」
@@ -36,8 +38,17 @@ export const createSeedDb = (date = today()): Db => {
       orders: seedOrders(date, productsB)
         .slice(0, 1)
         .map((o) => ({ ...o, id: 'o-b-001', customerName: 'B 攤的客人' })),
+      movements: [],
       seq: 1000,
     },
+  }
+}
+
+/** 舊版資料（還沒有庫存功能時存下的）補上新欄位 */
+const migrate = (data: Db) => {
+  for (const stall of Object.values(data)) {
+    stall.movements ??= []
+    for (const p of stall.products) p.stock ??= 0
   }
 }
 
@@ -56,6 +67,7 @@ export const getDb = (): Db => {
     }
   }
   db ??= createSeedDb()
+  migrate(db)
   return db
 }
 

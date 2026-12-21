@@ -12,6 +12,8 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AppPage: typeof import('./components/AppPage.vue')['default']
+    ITablerAdjustments: typeof import('~icons/tabler/adjustments')['default']
+    ITablerAlertCircle: typeof import('~icons/tabler/alert-circle')['default']
     ITablerAlertTriangle: typeof import('~icons/tabler/alert-triangle')['default']
     ITablerCheck: typeof import('~icons/tabler/check')['default']
     ITablerChevronLeft: typeof import('~icons/tabler/chevron-left')['default']
@@ -22,6 +24,7 @@ declare module 'vue' {
     ITablerEdit: typeof import('~icons/tabler/edit')['default']
     ITablerEye: typeof import('~icons/tabler/eye')['default']
     ITablerEyeOff: typeof import('~icons/tabler/eye-off')['default']
+    ITablerHistory: typeof import('~icons/tabler/history')['default']
     ITablerLoader2: typeof import('~icons/tabler/loader2')['default']
     ITablerMapPin: typeof import('~icons/tabler/map-pin')['default']
     ITablerNotes: typeof import('~icons/tabler/notes')['default']

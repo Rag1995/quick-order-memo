@@ -83,6 +83,7 @@ const toggleDone = async (order: Order) => {
   try {
     const next = await api.orders.update(order.id, { status: order.status === 'done' ? 'pending' : 'done' })
     Object.assign(order, next)
+    show(next.status === 'done' ? '已送達，庫存已扣除' : '已取消送達，庫存已加回', 'success')
   } catch (e) {
     show(errorMessage(e), 'error')
   } finally {

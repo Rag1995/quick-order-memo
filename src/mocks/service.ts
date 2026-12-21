@@ -1,4 +1,14 @@
-import type { Customer, Order, OrderInput, OrderItem, Product, StatLine } from '@/types'
+import type {
+  Customer,
+  InventoryLine,
+  MovementType,
+  Order,
+  OrderInput,
+  OrderItem,
+  Product,
+  StatLine,
+  StockMovement,
+} from '@/types'
 import { UNITS } from '@/types'
 import { normalizeName } from '@/utils/parser'
 import { aggregateOrders } from '@/utils/stats'
@@ -91,7 +101,13 @@ export const createProduct = (stallId: string, input: Partial<Product>): Product
   const data = stall(stallId)
   const name = requireText(input.name, '品名', 20)
   assertNameFree(data, name)
-  const product: Product = { id: nextId(data, 'p'), name, defaultUnit: validateUnit(input.defaultUnit), aliases: [] }
+  const product: Product = {
+    id: nextId(data, 'p'),
+    name,
+    defaultUnit: validateUnit(input.defaultUnit),
+    aliases: [],
+    stock: 0,
+  }
   data.products.push(product)
   saveDb()
   return product
@@ -243,19 +259,28 @@ export const createOrder = (stallId: string, input: Partial<OrderInput>): Order 
 export const updateOrder = (stallId: string, id: string, input: Partial<Order>): Order => {
   const data = stall(stallId)
   const order = findOwned<Order>(stallId, 'orders', id)
+  if (input.items !== undefined) {
+    // 已出貨的單已經扣過庫存，改品項會讓庫存對不起來
+    if (order.status === 'done') throw new ServiceError(409, '已出貨的訂單不能修改品項，請先取消出貨')
+    order.items = validateItems(data, input.items)
+  }
   if (input.status !== undefined) {
     if (input.status !== 'pending' && input.status !== 'done') throw new ServiceError(400, '狀態不正確')
+    // 出貨時扣庫存，取消出貨時加回
+    if (order.status === 'pending' && input.status === 'done') applyOrderStock(data, order, 'out')
+    if (order.status === 'done' && input.status === 'pending') applyOrderStock(data, order, 'return')
     order.status = input.status
   }
   if (input.note !== undefined) order.note = requireText(input.note, '備註', 100, false)
-  if (input.items !== undefined) order.items = validateItems(data, input.items)
   saveDb()
   return order
 }
 
 export const deleteOrder = (stallId: string, id: string): void => {
   const data = stall(stallId)
-  findOwned<Order>(stallId, 'orders', id)
+  const order = findOwned<Order>(stallId, 'orders', id)
+  // 刪除已出貨的訂單時，把扣掉的庫存加回
+  if (order.status === 'done') applyOrderStock(data, order, 'return')
   data.orders = data.orders.filter((o) => o.id !== id)
   saveDb()
 }
@@ -295,4 +320,124 @@ export const dailyStats = (stallId: string, date: string | null): DailyStats => 
     lines,
     unmatchedCount: lines.filter((l) => l.productId === null).length,
   }
+}
+
+/* ---------------- 庫存 ---------------- */
+
+const round = (n: number) => Math.round(n * 100) / 100
+
+/** 預設單位是「元」的商品以金額販售，沒辦法追蹤數量 */
+const isTracked = (product: Product) => product.defaultUnit !== '元'
+
+/** 這個品項能不能扣庫存：要對應到商品，而且單位跟商品的預設單位相同 */
+const stockProductOf = (data: StallData, item: OrderItem): Product | null => {
+  const product = item.productId ? data.products.find((p) => p.id === item.productId) : undefined
+  if (!product || !isTracked(product) || item.unit !== product.defaultUnit) return null
+  return product
+}
+
+/** 所有庫存變動都經過這裡，留下異動紀錄 */
+const pushMovement = (
+  data: StallData,
+  product: Product,
+  type: MovementType,
+  delta: number,
+  note: string,
+  orderId: string | null = null,
+): StockMovement => {
+  product.stock = round(product.stock + delta)
+  const movement: StockMovement = {
+    id: nextId(data, 'm'),
+    productId: product.id,
+    type,
+    qty: round(delta),
+    balance: product.stock,
+    note,
+    orderId,
+    createdAt: new Date().toISOString(),
+  }
+  data.movements.push(movement)
+  return movement
+}
+
+const applyOrderStock = (data: StallData, order: Order, type: 'out' | 'return') => {
+  const who = order.customerName || '未填客人'
+  for (const item of order.items) {
+    const product = stockProductOf(data, item)
+    if (!product) continue
+    const delta = type === 'out' ? -item.qty : item.qty
+    pushMovement(data, product, type, delta, type === 'out' ? `${who} 出貨` : `${who} 取消出貨`, order.id)
+  }
+}
+
+export interface StockInput {
+  type: 'in' | 'adjust'
+  qty: number
+  note?: string
+}
+
+/** 進貨（增加）或盤點（直接修正成實際數量） */
+export const changeStock = (stallId: string, productId: string, input: Partial<StockInput>) => {
+  const data = stall(stallId)
+  const product = findOwned<Product>(stallId, 'products', productId)
+  if (!isTracked(product)) {
+    throw new ServiceError(400, '以金額計價的商品無法追蹤數量，請先到商品管理把預設單位改成斤或尾')
+  }
+  const qty = Number(input.qty)
+  if (!Number.isFinite(qty) || qty < 0 || qty > 99999) throw new ServiceError(400, '數量不正確')
+  const note = requireText(input.note, '備註', 50, false)
+
+  let movement: StockMovement
+  if (input.type === 'in') {
+    if (qty === 0) throw new ServiceError(400, '進貨數量必須大於 0')
+    movement = pushMovement(data, product, 'in', qty, note || '進貨')
+  } else if (input.type === 'adjust') {
+    movement = pushMovement(data, product, 'adjust', qty - product.stock, note || '盤點修正')
+  } else {
+    throw new ServiceError(400, '異動類型不正確')
+  }
+  saveDb()
+  return { product, movement }
+}
+
+export const listMovements = (stallId: string, productId: string): StockMovement[] => {
+  const data = stall(stallId)
+  findOwned<Product>(stallId, 'products', productId)
+  return data.movements
+    .filter((m) => m.productId === productId)
+    .slice(-20)
+    .reverse()
+}
+
+/** 每個商品：現有庫存、當天待出貨的需求、扣掉之後還剩多少 */
+export const inventory = (stallId: string, date: string | null): InventoryLine[] => {
+  if (!date || !DATE_PATTERN.test(date)) throw new ServiceError(400, '日期格式錯誤')
+  const data = stall(stallId)
+  const pendingOrders = data.orders.filter((o) => o.date === date && o.status === 'pending')
+
+  const lines = data.products.map((product): InventoryLine => {
+    let pending = 0
+    let unconvertible = 0
+    for (const order of pendingOrders) {
+      for (const item of order.items) {
+        if (item.productId !== product.id) continue
+        if (stockProductOf(data, item)) pending += item.qty
+        else unconvertible += 1
+      }
+    }
+    return {
+      productId: product.id,
+      name: product.name,
+      unit: product.defaultUnit,
+      tracked: isTracked(product),
+      stock: product.stock,
+      pending: round(pending),
+      remaining: round(product.stock - pending),
+      unconvertible,
+    }
+  })
+
+  // 不夠的排最前面，無法追蹤的排最後
+  const rank = (l: InventoryLine) => (!l.tracked ? 2 : l.remaining < 0 ? 0 : 1)
+  return lines.sort((a, b) => rank(a) - rank(b) || a.remaining - b.remaining)
 }

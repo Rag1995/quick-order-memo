@@ -10,6 +10,43 @@ export interface Product {
   defaultUnit: Unit
   /** 同一品項的其他寫法，例如「吳」→ 吳郭魚 */
   aliases: string[]
+  /**
+   * 現有庫存，以 defaultUnit 計算。
+   * 只能透過庫存異動（進貨、盤點、出貨）改變，不能直接修改，才能留下紀錄。
+   */
+  stock: number
+}
+
+/** in 進貨、adjust 盤點修正、out 出貨扣除、return 取消出貨加回 */
+export type MovementType = 'in' | 'adjust' | 'out' | 'return'
+
+export interface StockMovement {
+  id: string
+  productId: string
+  type: MovementType
+  /** 變動量，正數為增加、負數為減少 */
+  qty: number
+  /** 異動後的庫存 */
+  balance: number
+  note: string
+  /** 出貨扣除時對應的訂單 */
+  orderId: string | null
+  createdAt: string
+}
+
+export interface InventoryLine {
+  productId: string
+  name: string
+  unit: Unit
+  /** 預設單位是「元」時無法追蹤數量 */
+  tracked: boolean
+  stock: number
+  /** 當天還沒送出的訂單需求量 */
+  pending: number
+  /** stock − pending，負數代表不夠 */
+  remaining: number
+  /** 當天待出訂單中，單位跟預設單位不同、無法換算的品項數 */
+  unconvertible: number
 }
 
 export interface Customer {

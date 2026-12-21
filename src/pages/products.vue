@@ -63,6 +63,17 @@ const removeAlias = (p: Product, alias: string) => {
 }
 
 const changeUnit = (p: Product, unit: Unit) => {
+  // 庫存數字不會自動換算（例如 10 尾不等於 10 斤），先提醒
+  if (
+    p.stock > 0 &&
+    !confirm(
+      `${p.name} 目前庫存 ${p.stock}${p.defaultUnit}，改單位後數字不會換算，之後請到庫存管理重新盤點。確定要改嗎？`,
+    )
+  ) {
+    const select = document.activeElement as HTMLSelectElement | null
+    if (select) select.value = p.defaultUnit
+    return
+  }
   run(p.id, () => products.update(p.id, { defaultUnit: unit }))
 }
 </script>

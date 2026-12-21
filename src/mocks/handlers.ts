@@ -76,6 +76,19 @@ export const handlers = [
     ),
   ),
 
+  http.post(
+    `${API}/products/:id/stock`,
+    route(async ({ stallId, request, params }) => service.changeStock(stallId, params.id!, await body(request)), 201),
+  ),
+  http.get(
+    `${API}/products/:id/movements`,
+    route(({ stallId, params }) => service.listMovements(stallId, params.id!)),
+  ),
+  http.get(
+    `${API}/inventory`,
+    route(({ stallId, url }) => service.inventory(stallId, url.searchParams.get('date'))),
+  ),
+
   http.get(
     `${API}/customers`,
     route(({ stallId }) => service.listCustomers(stallId)),

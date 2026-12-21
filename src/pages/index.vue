@@ -11,6 +11,7 @@ import { today } from '@/utils/stats'
 import IconChart from '~icons/tabler/chart-bar'
 import IconFish from '~icons/tabler/fish'
 import IconNotes from '~icons/tabler/notes'
+import IconPackages from '~icons/tabler/packages'
 import IconRoute from '~icons/tabler/route'
 import IconUsers from '~icons/tabler/users'
 
@@ -36,6 +37,7 @@ interface Entry {
 const entries: Entry[] = [
   { to: '/record', title: '紀錄訂單', desc: '照平常的寫法打字', icon: IconNotes, primary: true },
   { to: '/stats', title: '每天統計', desc: '備料總數、送貨清單', icon: IconChart },
+  { to: '/inventory', title: '庫存管理', desc: '進貨、盤點、夠不夠', icon: IconPackages },
   { to: '/customers', title: '客戶管理', desc: '電話、地點、時間', icon: IconUsers },
   { to: '/products', title: '商品管理', desc: '品名與常用寫法', icon: IconFish },
 ]

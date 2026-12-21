@@ -1,4 +1,4 @@
-import type { Customer, Order, Product } from '@/types'
+import type { Customer, Order, Product, StockMovement } from '@/types'
 import { parseOrderText } from '@/utils/parser'
 
 /**
@@ -9,31 +9,33 @@ import { parseOrderText } from '@/utils/parser'
  * 預設單位中標示「假設」的部分尚待與攤商確認。
  */
 export const seedProducts = (): Product[] => {
-  const list: [string, Product['defaultUnit'], string[]][] = [
-    ['鱸魚', '尾', []],
-    ['吳郭魚', '尾', ['吳']],
-    ['午仔魚', '尾', ['午', '午仔']],
-    ['鯖魚', '尾', []],
-    ['石斑', '尾', []],
-    ['虎斑', '尾', []],
-    ['肉魚', '尾', []],
-    ['龍膽石斑', '元', ['龍膽', '龍']], // 假設：沒寫單位時以金額計
-    ['蛤蜊', '元', ['蛤']], // 假設：沒寫單位時以金額計
-    ['中卷', '尾', ['卷']], // 假設：「卷」指中卷
-    ['蝦子', '斤', ['蝦']],
-    ['蝦排', '片', ['排']],
-    ['虱目魚肚', '片', ['魚肚']],
-    ['土魠', '片', []],
-    ['鮭魚', '片', []],
-    ['鱈魚', '片', []],
-    ['鯛魚片', '片', []],
-    ['鱈魚丸', '斤', []],
+  // [品名, 預設單位, 常用寫法, 早上進貨量]
+  const list: [string, Product['defaultUnit'], string[], number][] = [
+    ['鱸魚', '尾', [], 15],
+    ['吳郭魚', '尾', ['吳'], 3],
+    ['午仔魚', '尾', ['午', '午仔'], 6],
+    ['鯖魚', '尾', [], 5],
+    ['石斑', '尾', [], 2],
+    ['虎斑', '尾', [], 4],
+    ['肉魚', '尾', [], 6],
+    ['龍膽石斑', '元', ['龍膽', '龍'], 0], // 假設：沒寫單位時以金額計
+    ['蛤蜊', '元', ['蛤'], 0], // 假設：沒寫單位時以金額計
+    ['中卷', '尾', ['卷'], 3], // 假設：「卷」指中卷
+    ['蝦子', '斤', ['蝦'], 3],
+    ['蝦排', '片', ['排'], 10],
+    ['虱目魚肚', '片', ['魚肚'], 6],
+    ['土魠', '片', [], 5],
+    ['鮭魚', '片', [], 4],
+    ['鱈魚', '片', [], 4],
+    ['鯛魚片', '片', [], 10],
+    ['鱈魚丸', '斤', [], 3],
   ]
-  return list.map(([name, defaultUnit, aliases], i) => ({
+  return list.map(([name, defaultUnit, aliases, stock], i) => ({
     id: `p${String(i + 1).padStart(2, '0')}`,
     name,
     defaultUnit,
     aliases,
+    stock,
   }))
 }
 
@@ -69,3 +71,18 @@ export const seedOrders = (date: string, products: Product[]): Order[] => {
     createdAt: new Date(Date.parse(`${date}T05:00:00`) + i * 60_000).toISOString(),
   }))
 }
+
+/** 早上進貨的異動紀錄，跟 seedProducts 的庫存一致 */
+export const seedMovements = (date: string, products: Product[]): StockMovement[] =>
+  products
+    .filter((p) => p.stock > 0)
+    .map((p, i) => ({
+      id: `m${String(i + 1).padStart(3, '0')}`,
+      productId: p.id,
+      type: 'in',
+      qty: p.stock,
+      balance: p.stock,
+      note: '早上進貨（示範資料）',
+      orderId: null,
+      createdAt: new Date(Date.parse(`${date}T04:00:00`)).toISOString(),
+    }))
