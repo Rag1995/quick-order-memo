@@ -34,6 +34,16 @@ export interface StockMovement {
   createdAt: string
 }
 
+/** 訂單出貨／取消出貨時，實際變動的庫存（給畫面顯示用） */
+export interface StockChange {
+  productId: string
+  name: string
+  qty: number
+  unit: Unit
+}
+
+export type OrderUpdateResult = Order & { stockChanges: StockChange[] }
+
 export interface InventoryLine {
   productId: string
   name: string

@@ -5,8 +5,10 @@ import type {
   Order,
   OrderInput,
   OrderItem,
+  OrderUpdateResult,
   Product,
   StatLine,
+  StockChange,
   StockMovement,
 } from '@/types'
 import { UNITS } from '@/types'
@@ -256,9 +258,10 @@ export const createOrder = (stallId: string, input: Partial<OrderInput>): Order 
   return order
 }
 
-export const updateOrder = (stallId: string, id: string, input: Partial<Order>): Order => {
+export const updateOrder = (stallId: string, id: string, input: Partial<Order>): OrderUpdateResult => {
   const data = stall(stallId)
   const order = findOwned<Order>(stallId, 'orders', id)
+  let stockChanges: StockChange[] = []
   if (input.items !== undefined) {
     // 已出貨的單已經扣過庫存，改品項會讓庫存對不起來
     if (order.status === 'done') throw new ServiceError(409, '已出貨的訂單不能修改品項，請先取消出貨')
@@ -267,13 +270,14 @@ export const updateOrder = (stallId: string, id: string, input: Partial<Order>):
   if (input.status !== undefined) {
     if (input.status !== 'pending' && input.status !== 'done') throw new ServiceError(400, '狀態不正確')
     // 出貨時扣庫存，取消出貨時加回
-    if (order.status === 'pending' && input.status === 'done') applyOrderStock(data, order, 'out')
-    if (order.status === 'done' && input.status === 'pending') applyOrderStock(data, order, 'return')
+    if (order.status === 'pending' && input.status === 'done') stockChanges = applyOrderStock(data, order, 'out')
+    if (order.status === 'done' && input.status === 'pending') stockChanges = applyOrderStock(data, order, 'return')
     order.status = input.status
   }
   if (input.note !== undefined) order.note = requireText(input.note, '備註', 100, false)
   saveDb()
-  return order
+  // 回傳這次實際變動的庫存，讓畫面可以告訴使用者「扣了什麼」
+  return { ...order, stockChanges }
 }
 
 export const deleteOrder = (stallId: string, id: string): void => {
@@ -360,14 +364,17 @@ const pushMovement = (
   return movement
 }
 
-const applyOrderStock = (data: StallData, order: Order, type: 'out' | 'return') => {
+const applyOrderStock = (data: StallData, order: Order, type: 'out' | 'return'): StockChange[] => {
   const who = order.customerName || '未填客人'
+  const changes: StockChange[] = []
   for (const item of order.items) {
     const product = stockProductOf(data, item)
     if (!product) continue
     const delta = type === 'out' ? -item.qty : item.qty
     pushMovement(data, product, type, delta, type === 'out' ? `${who} 出貨` : `${who} 取消出貨`, order.id)
+    changes.push({ productId: product.id, name: product.name, qty: round(delta), unit: product.defaultUnit })
   }
+  return changes
 }
 
 export interface StockInput {

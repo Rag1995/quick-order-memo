@@ -14,8 +14,15 @@ const customers = useCustomersStore()
 const picker = useResolveProduct()
 const { show } = useToast()
 
-const date = ref(today())
+const route = useRoute()
+const queryText = (v: unknown) => (typeof v === 'string' ? v : '')
+
+const date = ref(/^\d{4}-\d{2}-\d{2}$/.test(queryText(route.query.date)) ? queryText(route.query.date) : today())
 const tab = useSessionStorage<'prep' | 'delivery'>('qom:stats-tab', 'prep')
+if (route.query.tab === 'delivery' || route.query.tab === 'prep') tab.value = route.query.tab
+
+/** 從庫存頁的異動紀錄點進來時，標出是哪一張訂單 */
+const highlightId = ref(queryText(route.query.order))
 
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -29,6 +36,10 @@ const load = async () => {
     const [stats, list] = await Promise.all([api.stats.daily(date.value), api.orders.list(date.value)])
     lines.value = stats.lines
     orders.value = list
+    if (highlightId.value) {
+      await nextTick()
+      document.getElementById(`order-${highlightId.value}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
@@ -81,9 +92,21 @@ const busyId = ref<string | null>(null)
 const toggleDone = async (order: Order) => {
   busyId.value = order.id
   try {
-    const next = await api.orders.update(order.id, { status: order.status === 'done' ? 'pending' : 'done' })
+    const { stockChanges, ...next } = await api.orders.update(order.id, {
+      status: order.status === 'done' ? 'pending' : 'done',
+    })
     Object.assign(order, next)
-    show(next.status === 'done' ? '已送達，庫存已扣除' : '已取消送達，庫存已加回', 'success')
+    // 直接告訴使用者這次動了哪些庫存，不用切到庫存頁才知道
+    const detail = stockChanges.map((c) => `${c.name} ${c.qty > 0 ? '+' : '−'}${formatQty(Math.abs(c.qty))}${c.unit}`)
+    if (next.status === 'done') {
+      show(
+        detail.length ? `已送達，扣庫存：${detail.join('、')}` : '已送達（這張單沒有要扣庫存的品項）',
+        'success',
+        4000,
+      )
+    } else {
+      show(detail.length ? `已取消送達，加回庫存：${detail.join('、')}` : '已取消送達', 'success', 4000)
+    }
   } catch (e) {
     show(errorMessage(e), 'error')
   } finally {
@@ -208,13 +231,21 @@ const remove = async (order: Order) => {
 
       <!-- 送貨清單 -->
       <div v-else class="space-y-3">
+        <p class="flex items-start gap-2 rounded-xl bg-sea-50 px-3 py-2 text-sm text-sea-700">
+          <i-tabler-info-circle class="mt-0.5 size-4 shrink-0" />
+          <span>
+            打勾＝已送達，會<strong>自動從庫存扣掉</strong>這張單的品項；按錯再按一次就會取消並加回。
+            <RouterLink to="/inventory" class="font-medium underline">看庫存</RouterLink>
+          </span>
+        </p>
         <p class="text-sm text-muted">依備註裡的時間排序・已完成 {{ doneCount }}/{{ orders.length }}</p>
         <ul class="space-y-2">
           <li
             v-for="o in delivery"
+            :id="`order-${o.id}`"
             :key="o.id"
             class="card flex gap-3 p-4 transition"
-            :class="{ 'opacity-55': o.status === 'done' }"
+            :class="{ 'opacity-55': o.status === 'done', 'ring-3 ring-sea-500': o.id === highlightId }"
           >
             <button
               type="button"

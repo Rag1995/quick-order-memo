@@ -1,4 +1,13 @@
-import type { Customer, InventoryLine, Order, OrderInput, Product, StatLine, StockMovement } from '@/types'
+import type {
+  Customer,
+  InventoryLine,
+  Order,
+  OrderInput,
+  OrderUpdateResult,
+  Product,
+  StatLine,
+  StockMovement,
+} from '@/types'
 
 export class ApiError extends Error {
   status: number
@@ -61,7 +70,7 @@ export const api = {
     list: (date: string) => request<Order[]>(`/orders?date=${encodeURIComponent(date)}`),
     get: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),
     create: (input: OrderInput) => request<Order>('/orders', json('POST', input)),
-    update: (id: string, input: Partial<Order>) => request<Order>(`/orders/${id}`, json('PATCH', input)),
+    update: (id: string, input: Partial<Order>) => request<OrderUpdateResult>(`/orders/${id}`, json('PATCH', input)),
     remove: (id: string) => request<void>(`/orders/${id}`, { method: 'DELETE' }),
     relink: (rawName: string, productId: string) =>
       request<{ updated: number }>('/items/relink', json('POST', { rawName, productId })),

@@ -163,3 +163,17 @@ describe('庫存', () => {
     expectError(() => service.listMovements(A, otherProductId), 403)
   })
 })
+
+describe('出貨回傳庫存變動', () => {
+  it('打勾送達時回傳實際扣掉的品項，單位不同的不列入', () => {
+    resetDb(createSeedDb('2026-12-21'))
+    // o004 林小姐：卷2 鱸魚1 蛤100（蛤蜊以金額計，不扣）
+    const result = service.updateOrder(A, 'o004', { status: 'done' })
+    expect(result.stockChanges).toEqual([
+      { productId: 'p10', name: '中卷', qty: -2, unit: '尾' },
+      { productId: 'p01', name: '鱸魚', qty: -1, unit: '尾' },
+    ])
+    expect(service.updateOrder(A, 'o004', { status: 'pending' }).stockChanges.map((c) => c.qty)).toEqual([2, 1])
+    expect(service.updateOrder(A, 'o004', { note: '改備註' }).stockChanges).toEqual([])
+  })
+})

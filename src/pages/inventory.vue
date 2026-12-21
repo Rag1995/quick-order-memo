@@ -9,6 +9,7 @@ import { formatQty, today } from '@/utils/stats'
 
 const products = useProductsStore()
 const { show } = useToast()
+const router = useRouter()
 
 const date = ref(today())
 const onlyShort = useSessionStorage('qom:inventory-only-short', false)
@@ -128,6 +129,20 @@ const timeLabel = (iso: string) => {
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/** 異動紀錄 → 對應的那張訂單（送貨清單裡會標出來） */
+const openOrder = async (orderId: string) => {
+  try {
+    const order = await api.orders.get(orderId)
+    close()
+    await router.push({ path: '/stats', query: { tab: 'delivery', date: order.date, order: order.id } })
+  } catch (e) {
+    show(errorMessage(e), 'error')
+  }
+}
+
+/* 「怎麼算？」說明 */
+const helpDialog = useTemplateRef<HTMLDialogElement>('helpDialog')
+
 const signed = (n: number) => (n > 0 ? `+${formatQty(n)}` : formatQty(n))
 
 onMounted(() => products.load())
@@ -135,6 +150,17 @@ onMounted(() => products.load())
 
 <template>
   <AppPage title="庫存管理">
+    <template #actions>
+      <button
+        type="button"
+        class="flex size-11 items-center justify-center rounded-xl text-sea-600 hover:bg-sea-50"
+        aria-label="庫存怎麼算"
+        @click="helpDialog?.showModal()"
+      >
+        <i-tabler-help-circle class="size-6" />
+      </button>
+    </template>
+
     <div class="mb-4 flex items-center gap-2">
       <button type="button" class="btn btn-ghost px-3" aria-label="前一天" @click="date = shiftDate(date, -1)">
         <i-tabler-chevron-left class="size-5" />
@@ -168,7 +194,13 @@ onMounted(() => products.load())
         </label>
       </div>
 
-      <p class="mb-3 text-sm text-muted">「待出」是這天還沒標記送達的訂單；在送貨清單打勾後才會扣庫存。</p>
+      <p class="mb-3 flex items-start gap-2 rounded-xl bg-sea-50 px-3 py-2 text-sm text-sea-700">
+        <i-tabler-info-circle class="mt-0.5 size-4 shrink-0" />
+        <span>
+          剩下的量＝現有 − 待出。「待出」是還沒送的訂單，在送貨清單打勾送達後才會從現有扣掉。
+          <button type="button" class="font-medium underline" @click="helpDialog?.showModal()">怎麼算？</button>
+        </span>
+      </p>
 
       <ul class="space-y-2">
         <li
@@ -181,7 +213,12 @@ onMounted(() => products.load())
             <div class="min-w-0 flex-1">
               <h3 class="text-lg font-bold">{{ l.name }}</h3>
               <p class="text-sm text-muted tabular-nums">
-                現有 {{ formatQty(l.stock) }}{{ l.unit }}・待出 {{ formatQty(l.pending) }}{{ l.unit }}
+                現有 {{ formatQty(l.stock) }}{{ l.unit }}・<RouterLink
+                  v-if="l.pending"
+                  :to="{ path: '/stats', query: { tab: 'delivery', date } }"
+                  class="text-sea-600 underline underline-offset-2"
+                  >待出 {{ formatQty(l.pending) }}{{ l.unit }}</RouterLink
+                ><span v-else>待出 0{{ l.unit }}</span>
               </p>
             </div>
             <p v-if="l.remaining < 0" class="text-right font-bold text-danger-600">
@@ -305,7 +342,16 @@ onMounted(() => products.load())
             <ul v-else class="divide-y divide-line rounded-xl border border-line">
               <li v-for="m in movements" :key="m.id" class="flex items-center gap-3 px-3 py-2 text-sm">
                 <span class="w-16 shrink-0 font-medium">{{ MOVEMENT_LABEL[m.type] }}</span>
-                <span class="min-w-0 flex-1 truncate text-muted">{{ m.note }}</span>
+                <button
+                  v-if="m.orderId"
+                  type="button"
+                  class="min-w-0 flex-1 truncate text-left text-sea-600 underline underline-offset-2"
+                  :aria-label="`${m.note}，查看這張訂單`"
+                  @click="openOrder(m.orderId)"
+                >
+                  {{ m.note }}
+                </button>
+                <span v-else class="min-w-0 flex-1 truncate text-muted">{{ m.note }}</span>
                 <span class="tabular-nums" :class="m.qty < 0 ? 'text-danger-600' : 'text-ok-600'">
                   {{ signed(m.qty) }}
                 </span>
@@ -316,6 +362,41 @@ onMounted(() => products.load())
             </ul>
           </section>
         </div>
+      </div>
+    </dialog>
+
+    <dialog ref="helpDialog" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl p-0 backdrop:bg-ink/40">
+      <div class="space-y-4 p-5">
+        <div class="flex items-center gap-2">
+          <h2 class="flex-1 text-lg font-bold">庫存怎麼算</h2>
+          <button
+            type="button"
+            class="flex size-10 items-center justify-center rounded-xl hover:bg-sea-50"
+            aria-label="關閉"
+            @click="helpDialog?.close()"
+          >
+            <i-tabler-x class="size-5" />
+          </button>
+        </div>
+        <p class="text-sm text-muted">以鱸魚為例：</p>
+        <dl class="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-2 text-sm">
+          <dt class="font-semibold">現有 15 尾</dt>
+          <dd>早上進貨的數量（或盤點後的實際數量）</dd>
+          <dt class="font-semibold">待出 10 尾</dt>
+          <dd>今天還沒送的訂單要用掉的量</dd>
+          <dt class="font-semibold text-sea-700">剩 5 尾</dt>
+          <dd>15 − 10，還可以再接單的量；不夠時會變紅色</dd>
+        </dl>
+        <ol class="list-decimal space-y-1 rounded-xl bg-paper p-4 pl-8 text-sm">
+          <li><strong>進貨</strong>：輸入這次進了多少，現有增加</li>
+          <li><strong>記單</strong>：不扣庫存，只算進「待出」（客人常改單或取消）</li>
+          <li><strong>送貨清單打勾</strong>：才從現有扣掉，同時待出減少，所以「剩」不變</li>
+          <li><strong>盤點</strong>：點貨後輸入實際數量，差額記在異動紀錄</li>
+        </ol>
+        <p class="text-xs text-muted">
+          以金額計價的品項（例如「蛤100」）沒有當天單價就換算不成斤，所以不扣也不算進待出。每筆變動都能在「異動紀錄」查到是哪張訂單。
+        </p>
+        <button type="button" class="btn btn-primary w-full" @click="helpDialog?.close()">知道了</button>
       </div>
     </dialog>
   </AppPage>
