@@ -44,7 +44,8 @@ const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const qtyInput = useTemplateRef<HTMLInputElement>('qtyInput')
 const mode = ref<Mode>('in')
 const current = ref<InventoryLine | null>(null)
-const qty = ref('')
+// type="number" 的 v-model 會自動轉成數字，清空時又變回空字串，所以兩種都要處理
+const qty = ref<string | number>('')
 const note = ref('')
 const saving = ref(false)
 const formError = ref<string | null>(null)
@@ -82,14 +83,15 @@ const addQuick = (n: number) => {
   qty.value = formatQty((Number(qty.value) || 0) + n)
 }
 
-const parsedQty = computed(() => Number(qty.value))
+const qtyText = computed(() => String(qty.value ?? '').trim())
+const parsedQty = computed(() => Number(qtyText.value))
 const preview = computed(() => {
-  if (!current.value || qty.value === '' || !Number.isFinite(parsedQty.value)) return null
+  if (!current.value || qtyText.value === '' || !Number.isFinite(parsedQty.value)) return null
   return mode.value === 'in' ? current.value.stock + parsedQty.value : parsedQty.value
 })
 
 const validate = (): string | null => {
-  if (qty.value.trim() === '' || !Number.isFinite(parsedQty.value)) return '請輸入數量'
+  if (qtyText.value === '' || !Number.isFinite(parsedQty.value)) return '請輸入數量'
   if (parsedQty.value < 0) return '數量不能是負數'
   if (mode.value === 'in' && parsedQty.value === 0) return '進貨數量必須大於 0'
   if (parsedQty.value > 99999) return '數量太大'
